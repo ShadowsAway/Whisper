@@ -48,6 +48,17 @@ def _load_whisper():
         return None
 
 
+def _whisper_install_hint() -> str:
+    """Return the exact pip command for the current Python executable."""
+    import sys
+    exe = sys.executable
+    return (
+        f"Intenta instalar ejecutando este comando exacto en tu terminal:\n\n"
+        f"  {exe} -m pip install openai-whisper\n\n"
+        f"(Python activo: {exe})"
+    )
+
+
 def _format_timestamp() -> str:
     return datetime.datetime.now().strftime("%H:%M:%S")
 
@@ -418,7 +429,7 @@ class WhisperApp(tk.Tk):
             messagebox.showerror(
                 "Whisper no encontrado",
                 "No se encontró la librería openai-whisper.\n\n"
-                "Instálala con:\n  pip install openai-whisper"
+                + _whisper_install_hint()
             )
             return
 
