@@ -48,6 +48,12 @@ def _load_whisper():
         return None
 
 
+def _check_ffmpeg() -> bool:
+    """Return True if ffmpeg is reachable on PATH."""
+    import shutil
+    return shutil.which("ffmpeg") is not None
+
+
 def _whisper_install_hint() -> str:
     """Return the exact pip command for the current Python executable."""
     import sys
@@ -57,6 +63,30 @@ def _whisper_install_hint() -> str:
         f"  {exe} -m pip install openai-whisper\n\n"
         f"(Python activo: {exe})"
     )
+
+
+def _classify_transcribe_error(exc: Exception) -> str:
+    """Return a human-friendly explanation for common transcription errors."""
+    msg = str(exc)
+    # WinError 2 = file/executable not found → almost always missing ffmpeg
+    if "WinError 2" in msg or "No such file or directory" in msg:
+        return (
+            "ffmpeg no encontrado.\n\n"
+            "Whisper necesita ffmpeg para leer archivos de audio y video.\n\n"
+            "Cómo instalarlo en Windows:\n"
+            "  1. Descarga ffmpeg desde  https://www.gyan.dev/ffmpeg/builds/\n"
+            "     (elige 'ffmpeg-release-essentials.zip')\n"
+            "  2. Extrae el ZIP y copia la carpeta a  C:\\ffmpeg\\\n"
+            "  3. Añade  C:\\ffmpeg\\bin  al PATH del sistema:\n"
+            "     Panel de control → Variables de entorno → PATH → Editar → Nuevo\n"
+            "  4. Reinicia el terminal y vuelve a ejecutar la app.\n\n"
+            "Alternativa rápida (con winget):\n"
+            "  winget install ffmpeg\n\n"
+            f"Error original: {msg}"
+        )
+    if "Invalid data found" in msg or "Invalid argument" in msg:
+        return f"El archivo está dañado o tiene un formato no soportado.\n\n{msg}"
+    return msg
 
 
 def _format_timestamp() -> str:
@@ -433,6 +463,23 @@ class WhisperApp(tk.Tk):
             )
             return
 
+        if not _check_ffmpeg():
+            messagebox.showerror(
+                "ffmpeg no encontrado",
+                "Whisper necesita ffmpeg para leer audio y video,\n"
+                "pero no está instalado o no está en el PATH.\n\n"
+                "Cómo instalarlo en Windows:\n"
+                "  · winget install ffmpeg\n"
+                "    (abre una terminal y ejecuta ese comando)\n\n"
+                "O descárgalo manualmente:\n"
+                "  1. https://www.gyan.dev/ffmpeg/builds/\n"
+                "     → 'ffmpeg-release-essentials.zip'\n"
+                "  2. Extrae a C:\\ffmpeg\\\n"
+                "  3. Añade C:\\ffmpeg\\bin al PATH del sistema\n"
+                "  4. Reinicia la app"
+            )
+            return
+
         self._processing = True
         self._btn_whisper.set_enabled(False)
         self._btn_upload.set_enabled(False)
@@ -481,10 +528,11 @@ class WhisperApp(tk.Tk):
                     self._msg_queue.put(("append", header + text + "\n"))
 
                 except Exception as exc:  # noqa: BLE001
+                    friendly = _classify_transcribe_error(exc)
                     error_block = (
                         f"\n{'─' * 60}\n"
                         f"  ERROR: {basename}\n"
-                        f"  {exc}\n"
+                        f"  {friendly}\n"
                         f"{'─' * 60}\n\n"
                     )
                     self._msg_queue.put(("append_error", error_block))
